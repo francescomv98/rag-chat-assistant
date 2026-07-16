@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 from src.utils.logger import logger
 from fastapi import UploadFile, File, HTTPException
-from src.services.document_service import save_pdf
+from src.services.document_service import DocumentService
 
 router = APIRouter()
 
@@ -28,7 +28,7 @@ def upload_document(file: UploadFile = File(...)):
             detail="Only PDF files are allowed."
         )
 
-    file_path = save_pdf(file)
+    file_path = DocumentService.save_pdf(file)
 
     logger.info(f"PDF uploaded: {file.filename}")
 

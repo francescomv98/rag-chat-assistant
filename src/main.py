@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from src.config.settings import settings
 from src.utils.logger import logger
+from src.api.routes import router
 
 app = FastAPI(
     title=settings.app_name,
@@ -8,14 +9,6 @@ app = FastAPI(
     description="REST API for chatting with uploaded PDF documents using Retrieval-Augmented Generation (RAG)."
 )
 
+app.include_router(router)
+
 logger.info("Application initialized.")
-
-@app.get("/")
-def read_root():
-    logger.info("Root endpoint called.")
-    return {"message": "Welcome to the RAG Chat Assistant!"}
-
-@app.get("/health")
-def health_check():
-    logger.info("Health check endpoint called.")
-    return {"status": "ok"}

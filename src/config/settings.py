@@ -3,6 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str
     app_version: str
+    upload_directory: str
 
     model_config = SettingsConfigDict(
         env_file=".env",

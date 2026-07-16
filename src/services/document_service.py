@@ -13,7 +13,7 @@ class DocumentService:
         self.pdf_service = PDFService()
         self.embedding_service = EmbeddingService()
 
-    def save_pdf(file: UploadFile) -> str:
+    def save_pdf(self, file: UploadFile) -> str:
         """
         Save uploaded PDF file locally.
         """

@@ -7,6 +7,6 @@ openai_client = OpenAIClient()
 
 rag_service = RAGService(embedding_service, openai_client)
 
-answer = rag_service.invoke("Che cosa contiene questo documento?")
+answer = rag_service.answer("Che cosa contiene questo documento?")
 
 print(answer)

@@ -3,15 +3,16 @@ from fastapi import UploadFile
 from src.config.settings import settings
 from src.services.pdf_service import PDFService
 from src.services.embedding_service import EmbeddingService
+from src.utils.logger import logger
 
 class DocumentService:
     """
     Service responsible for document management.
     """
 
-    def __init__(self):
-        self.pdf_service = PDFService()
-        self.embedding_service = EmbeddingService()
+    def __init__(self, pdf_service: PDFService, embedding_service: EmbeddingService):
+        self.pdf_service = pdf_service
+        self.embedding_service = embedding_service
 
     def save_pdf(self, file: UploadFile) -> str:
         """
@@ -30,8 +31,12 @@ class DocumentService:
         """
         Load, split and store document embeddings.
         """
+        logger.info(f"Starting ingestion: {file_path}")
+
         documents = self.pdf_service.load(file_path)
 
         chunks = self.pdf_service.split(documents)
 
         self.embedding_service.add_documents(chunks)
+
+        logger.info("Document ingestion completed")

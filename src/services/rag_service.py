@@ -1,3 +1,6 @@
+from src.utils.logger import logger
+from src.config.settings import settings
+
 class RAGService:
     """
     Service responsible for Retrieval-Augmented Generation.
@@ -20,8 +23,12 @@ class RAGService:
         """
         Answer a user question using retrieved context.
         """
-        documents = self.embedding_service.similarity_search(query=question, k=4)
+        logger.info(f"Received question: {question}")
 
+        documents = self.embedding_service.similarity_search(query=question, k=settings.top_k)
+
+        logger.info(f"Retrieved {len(documents)} context documents")
+        
         context = self._build_context(documents)
         
         prompt = f"""
@@ -40,7 +47,11 @@ class RAGService:
 
         Answer:
         """
+        
+        logger.info("Generating answer")
 
         response = self.openai_client.generate(prompt)
+
+        logger.info("Answer generated successfully")
 
         return response

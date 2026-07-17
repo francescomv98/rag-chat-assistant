@@ -1,4 +1,5 @@
 import pytest
+from langchain_core.documents import Document
 
 class FakeEmbeddings:
     """
@@ -27,6 +28,34 @@ class FakeVectorStore:
 
     def similarity_search(self, query, k=4):
         return self.documents[:k]
+    
+class FakeEmbeddingService:
+    """
+    Fake embedding service for tests.
+    """
+    def __init__(self):
+        self.last_query = None
+
+    def similarity_search(self, query: str, k: int = 4):
+        self.last_query = query
+
+        return [
+            Document(
+                page_content="Paris is the capital of France."
+            )
+        ]   
+
+class FakeOpenAIClient:
+    """
+    Fake OpenAI client for tests.
+    """
+
+    def __init__(self):
+        self.last_prompt = None
+
+    def generate(self, prompt: str):
+        self.last_prompt = prompt
+        return "Paris is the capital of France."
 
 @pytest.fixture
 def fake_embeddings():
@@ -35,3 +64,11 @@ def fake_embeddings():
 @pytest.fixture
 def fake_vector_store():
     return FakeVectorStore()
+
+@pytest.fixture
+def fake_embedding_service():
+    return FakeEmbeddingService()
+
+@pytest.fixture
+def fake_openai_client():
+    return FakeOpenAIClient()

@@ -1,5 +1,4 @@
 from langchain_core.documents import Document
-
 from src.services.embedding_service import EmbeddingService
 
 def test_add_and_search_documents(fake_embeddings, fake_vector_store):

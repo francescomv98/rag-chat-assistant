@@ -25,6 +25,7 @@ The goal of this project is to demonstrate the implementation of a production-or
 
 The application follows a layered architecture designed to separate responsibilities between API handling, business logic, document processing and external services.
 
+```
                     Client
                        |
                        v
@@ -77,6 +78,19 @@ The application follows a layered architecture designed to separate responsibili
         +--------------------------+
         |       OpenAI LLM         |
         +--------------------------+
+```
+## How it works
+
+The RAG pipeline follows these steps:
+
+1. A user uploads a PDF document through the `/upload` endpoint.
+2. The document is loaded and split into smaller chunks.
+3. Text chunks are converted into vector embeddings using OpenAI Embeddings.
+4. Embeddings are stored in ChromaDB.
+5. A user sends a question through the `/chat` endpoint.
+6. The system retrieves the most relevant chunks from the vector database.
+7. Retrieved context is injected into the prompt and sent to the LLM.
+8. The final answer is generated based only on the retrieved document context.
 
 ## Main Components
 
@@ -189,7 +203,7 @@ rag-chat-assistant/
 ### Clone the repository
 
 ```bash
-git clone https://github.com/your-username/rag-chat-assistant.git
+git clone https://github.com/francescomv98/rag-chat-assistant.git
 
 cd rag-chat-assistant
 ```

@@ -250,6 +250,10 @@ EMBEDDING_MODEL=text-embedding-3-small
 CHAT_MODEL=gpt-4.1-mini
 
 CHROMA_DIRECTORY=chroma_db
+
+CHUNK_SIZE=1000
+CHUNK_OVERLAP=200
+TOP_K=5
 ```
 
 The application uses Pydantic Settings to load configuration values from the environment.

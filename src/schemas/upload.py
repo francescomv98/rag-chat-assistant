@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 
+
 class UploadResponse(BaseModel):
     filename: str
-    path: str
+    chunks: int
     status: str

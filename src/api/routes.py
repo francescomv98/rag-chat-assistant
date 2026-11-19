@@ -1,26 +1,36 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
-from langchain_openai import OpenAIEmbeddings
-from src.utils.logger import logger
-from src.services.document_service import DocumentService
-from src.services.pdf_service import PDFService
-from src.services.embedding_service import EmbeddingService
-from src.vectorstore.chroma_client import ChromaClient
-from src.config.settings import settings
+from dataclasses import asdict
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from src.api.dependencies import get_document_service, get_rag_service
 from src.schemas.chat import ChatRequest, ChatResponse
-from src.services.rag_service import RAGService
-from src.llm.openai_client import OpenAIClient
+from src.schemas.document import DeleteResponse, DocumentResponse
 from src.schemas.upload import UploadResponse
+from src.services.document_service import DocumentService
+from src.services.errors import (
+    DocumentError,
+    DocumentNotFoundError,
+    DocumentTooLargeError,
+)
+from src.services.rag_service import RAGService
+from src.utils.logger import logger
 
 router = APIRouter()
 
-# Shared application dependencies
-embeddings = OpenAIEmbeddings(model=settings.embedding_model, api_key=settings.openai_api_key)
-vector_store = ChromaClient(embeddings)
-embedding_service = EmbeddingService(embeddings, vector_store)
 
-# Services
-document_service = DocumentService(PDFService(), embedding_service)
-rag_service = RAGService(embedding_service, OpenAIClient())
+def to_http_error(error: DocumentError) -> HTTPException:
+    """
+    Map a document error to the matching HTTP status code.
+    """
+    if isinstance(error, DocumentNotFoundError):
+        status_code = 404
+    elif isinstance(error, DocumentTooLargeError):
+        status_code = 413
+    else:
+        status_code = 400
+
+    return HTTPException(status_code=status_code, detail=str(error))
+
 
 @router.get("/")
 def read_root():
@@ -39,44 +49,63 @@ def health_check():
         "status": "ok"
     }
 
+
 @router.post("/upload", response_model=UploadResponse)
-def upload_document(file: UploadFile = File(...)):
-
-    if file.content_type != "application/pdf":
-        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
-    
+def upload_document(
+    file: UploadFile = File(...),
+    document_service: DocumentService = Depends(get_document_service),
+):
     try:
-        file_path = document_service.save_pdf(file)
-        document_service.ingest(file_path)
+        result = document_service.upload(file.filename, file.file)
+    except DocumentError as error:
+        logger.warning(f"Rejected upload {file.filename!r}: {error}")
+        raise to_http_error(error) from error
+    except Exception as error:
+        logger.exception(f"Unable to process uploaded PDF: {error}")
+        raise HTTPException(status_code=500, detail="Unable to process PDF.") from error
 
-        logger.info(f"PDF uploaded and indexed: {file.filename}")    
-    except Exception as e:
-        logger.error(f"Unable to process uploaded PDF. Error: {e}")
+    return UploadResponse(filename=result.filename, chunks=result.chunks, status="indexed")
 
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to process PDF."
-        )
-    
-    return UploadResponse(
-        filename=file.filename,
-        path=file_path,
-        status="indexed"
-    )
+
+@router.get("/documents", response_model=list[DocumentResponse])
+def list_documents(document_service: DocumentService = Depends(get_document_service)):
+    return [DocumentResponse(**asdict(info)) for info in document_service.list_documents()]
+
+
+@router.delete("/documents/{filename}", response_model=DeleteResponse)
+def delete_document(
+    filename: str,
+    document_service: DocumentService = Depends(get_document_service),
+):
+    """
+    Delete one document from the uploads folder and the vector database.
+    """
+    try:
+        result = document_service.delete_document(filename)
+    except DocumentError as error:
+        raise to_http_error(error) from error
+
+    return DeleteResponse(**asdict(result))
+
+
+@router.delete("/documents", response_model=DeleteResponse)
+def delete_all_documents(document_service: DocumentService = Depends(get_document_service)):
+    """
+    Delete every document from the uploads folder and the vector database.
+    """
+    return DeleteResponse(**asdict(document_service.delete_all()))
+
 
 @router.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest):
-    
-    try:
-        answer = rag_service.answer(request.question)    
-    except Exception as e:
-        logger.error(f"Unable to generate answer. Error: {e}")
+def chat(request: ChatRequest, rag_service: RAGService = Depends(get_rag_service)):
 
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to generate answer."
-        )
-    
+    try:
+        result = rag_service.answer(request.question)
+    except Exception as error:
+        logger.exception(f"Unable to generate answer: {error}")
+        raise HTTPException(status_code=500, detail="Unable to generate answer.") from error
+
     return ChatResponse(
-        answer=answer
+        answer=result.answer,
+        sources=[asdict(source) for source in result.sources],
     )

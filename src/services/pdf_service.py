@@ -1,30 +1,58 @@
 from pathlib import Path
-from langchain_community.document_loaders import PyPDFLoader
+
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from src.utils.logger import logger
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
+
 from src.config.settings import settings
+from src.services.errors import InvalidDocumentError
+from src.utils.logger import logger
+
 
 class PDFService:
 
-    def load(self, file_path: str) -> list[Document]:
+    def load(self, file_path: str | Path, source: str | None = None) -> list[Document]:
         """
-        Load PDF Documents.
+        Load the text of each PDF page as a Document.
+
+        `source` is stored in the metadata of each page; it defaults to the
+        file name. Pages with no extractable text are skipped.
         """
+        file_path = Path(file_path)
+        source = source or file_path.name
+
         logger.info(f"Loading PDF: {file_path}")
 
-        loader = PyPDFLoader(str(Path(file_path)))
-        documents = loader.load()
+        try:
+            reader = PdfReader(file_path)
+            if reader.is_encrypted:
+                reader.decrypt("")
+            pages = [page.extract_text() or "" for page in reader.pages]
+        except (PyPdfError, ValueError, OSError) as error:
+            raise InvalidDocumentError(f"Unable to read PDF: {error}") from error
 
-        logger.info(f"Loaded {len(documents)} pages")
+        documents = [
+            Document(
+                page_content=text,
+                metadata={"source": source, "page": index, "total_pages": len(pages)},
+            )
+            for index, text in enumerate(pages)
+            if text.strip()
+        ]
+
+        logger.info(f"Loaded {len(documents)} pages with text out of {len(pages)}")
 
         return documents
-    
+
     def split(self, documents: list[Document]) -> list[Document]:
         """
         Split LangChain Documents into smaller chunks.
         """
-        text_splitter = RecursiveCharacterTextSplitter(chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap)
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=settings.chunk_size,
+            chunk_overlap=settings.chunk_overlap,
+        )
 
         logger.info("Splitting document into chunks")
 

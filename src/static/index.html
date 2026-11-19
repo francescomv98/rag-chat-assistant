@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG Chat Assistant</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <header class="brand">
+        <h1>RAG Chat Assistant</h1>
+        <p>Ask questions about your PDFs</p>
+      </header>
+
+      <label class="dropzone" id="dropzone" for="file-input">
+        <input type="file" id="file-input" accept="application/pdf,.pdf" multiple hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <span class="dropzone-title">Drop PDFs here</span>
+        <span class="dropzone-hint">or click to browse</span>
+      </label>
+
+      <div class="documents-header">
+        <h2>Documents <span class="count" id="doc-count">0</span></h2>
+        <button type="button" class="link-danger" id="clear-all" disabled>Clear all</button>
+      </div>
+
+      <ul class="documents" id="documents" aria-live="polite"></ul>
+      <p class="empty" id="documents-empty">No documents yet.</p>
+    </aside>
+
+    <main class="chat">
+      <div class="messages" id="messages" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h2>Ask anything about your documents</h2>
+          <p>Answers are based only on the PDFs you upload. The source of each answer is shown below it.</p>
+        </div>
+      </div>
+
+      <form class="composer" id="composer">
+        <textarea id="question" rows="1" placeholder="Ask a question…" maxlength="4000" required></textarea>
+        <button type="submit" id="send" aria-label="Send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg>
+        </button>
+      </form>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

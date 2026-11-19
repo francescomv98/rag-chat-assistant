@@ -1,23 +1,52 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pathlib import Path
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+
 class Settings(BaseSettings):
-    app_name: str
-    app_version: str
-    upload_directory: str
-    openai_api_key: str
-    embedding_model: str
-    chroma_directory: str
-    chat_model: str
-    chunk_size: int
-    chunk_overlap: int
-    top_k: int
+    app_name: str = "RAG Chat Assistant"
+    app_version: str = "1.0.0"
+
+    upload_directory: Path = Path("data/uploads")
+    chroma_directory: Path = Path("chroma_db")
+    collection_name: str = "documents"
+    max_upload_size_mb: int = Field(default=20, gt=0)
+
+    openai_api_key: SecretStr
+    embedding_model: str = "text-embedding-3-small"
+    chat_model: str = "gpt-4.1-mini"
+
+    chunk_size: int = Field(default=1000, gt=0)
+    chunk_overlap: int = Field(default=200, ge=0)
+    top_k: int = Field(default=5, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
-        env_file_encoding="utf-8"
+        env_file_encoding="utf-8",
+        extra="ignore",
     )
+
+    @field_validator("upload_directory", "chroma_directory")
+    @classmethod
+    def resolve_relative_to_project(cls, value: Path) -> Path:
+        """
+        Resolve relative paths against the project root, so the app behaves
+        the same regardless of the directory it is started from.
+        """
+        return value if value.is_absolute() else BASE_DIR / value
+
+    @model_validator(mode="after")
+    def check_chunking(self) -> "Settings":
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE.")
+        return self
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
+
 
 settings = Settings()

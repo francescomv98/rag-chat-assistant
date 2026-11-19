@@ -8,7 +8,9 @@ The goal of this project is to demonstrate the implementation of a production-or
 
 ## Features
 
-- PDF document upload
+- Web chat interface (upload, list, delete documents and chat with sources)
+- PDF document upload with validation (type, size, safe file names)
+- Document cleanup API (single document or everything, files and vectors)
 - PDF text extraction
 - Document chunking
 - OpenAI embeddings generation
@@ -19,6 +21,8 @@ The goal of this project is to demonstrate the implementation of a production-or
 - Pydantic-based configuration management
 - Structured logging
 - Error handling for API endpoints
+- Re-uploading a file replaces its chunks instead of duplicating them
+- Answers include the source documents and pages
 - Unit tests with pytest
 
 ## Architecture
@@ -136,7 +140,7 @@ ChromaDB is used to persist embeddings and perform similarity search.
 - ChromaDB
 
 ### Document Processing
-- PyPDFLoader
+- pypdf
 - LangChain Text Splitters
 
 ### Testing
@@ -154,6 +158,7 @@ rag-chat-assistant/
 ├── src/
 │   │
 │   ├── api/
+│   │   ├── dependencies.py        # Lazily created services (overridable in tests)
 │   │   └── routes.py              # FastAPI endpoints
 │   │
 │   ├── config/
@@ -164,27 +169,39 @@ rag-chat-assistant/
 │   │
 │   ├── schemas/
 │   │   ├── chat.py                # Chat request/response models
+│   │   ├── document.py            # Document list/delete models
 │   │   └── upload.py              # Upload response model
 │   │
 │   ├── services/
-│   │   ├── document_service.py    # Document ingestion pipeline
+│   │   ├── document_service.py    # Upload, ingestion, listing and deletion
 │   │   ├── embedding_service.py   # Embeddings and retrieval
+│   │   ├── errors.py              # Document error types
 │   │   ├── pdf_service.py         # PDF loading and splitting
 │   │   └── rag_service.py         # RAG workflow
 │   │
 │   ├── vectorstore/
 │   │   └── chroma_client.py       # ChromaDB wrapper
 │   │
+│   ├── static/                    # Web interface (served at /ui)
+│   │   ├── index.html
+│   │   ├── styles.css
+│   │   └── app.js
+│   │
 │   ├── utils/
-│   │   └── logger.py              # Logging configuration
+│   │   ├── logger.py              # Logging configuration
+│   │   └── sources.py             # Chunk source helpers
 │   │
 │   └── main.py                    # FastAPI application entrypoint
 │
 ├── tests/
-│   ├── conftest.py                # Shared test fixtures
-│   ├── test_pdf_service.py
+│   ├── conftest.py                # Shared fixtures, fakes and a PDF generator
+│   ├── test_chroma_client.py      # Integration tests on a temporary ChromaDB
 │   ├── test_document_service.py
-│   └── test_embedding_service.py
+│   ├── test_embedding_service.py
+│   ├── test_pdf_service.py
+│   ├── test_rag_service.py
+│   ├── test_routes.py
+│   └── test_settings.py
 │
 ├── data/
 │   └── uploads/                   # Uploaded PDF documents
@@ -254,7 +271,12 @@ CHROMA_DIRECTORY=chroma_db
 CHUNK_SIZE=1000
 CHUNK_OVERLAP=200
 TOP_K=5
+
+MAX_UPLOAD_SIZE_MB=20
 ```
+
+Only `OPENAI_API_KEY` is required; every other value has the default shown above.
+Relative paths (`UPLOAD_DIRECTORY`, `CHROMA_DIRECTORY`) are resolved from the project root, so the application works regardless of the directory it is started from.
 
 The application uses Pydantic Settings to load configuration values from the environment.
 
@@ -272,11 +294,27 @@ The API will be available at:
 http://localhost:8000
 ```
 
+Web interface:
+
+```
+http://localhost:8000/ui
+```
+
+From the interface you can drag & drop PDFs to index them, see the indexed documents, delete one or all of them, and chat with the documents. Each answer shows the files and pages it was based on.
+
 Interactive API documentation:
 
 ```
 http://localhost:8000/docs
 ```
+
+## Running the Tests
+
+```bash
+pytest
+```
+
+The tests do not call OpenAI and do not touch the real ChromaDB or uploads folder: they use in-memory fakes, temporary directories and PDFs generated on the fly.
 
 ## API Usage
 
@@ -290,19 +328,60 @@ POST /upload
 
 Upload a PDF file. The document will be:
 
-1. saved locally;
+1. validated (`.pdf` name, PDF content, size limit);
 2. loaded and split into chunks;
 3. converted into embeddings;
-4. stored in ChromaDB.
+4. stored in ChromaDB (replacing previous chunks of a file with the same name);
+5. saved in the uploads folder.
+
+If any step fails, nothing is left on disk. Errors: `400` invalid file, `413` file too large.
 
 Example response:
 
 ```json
 {
   "filename": "document.pdf",
-  "path": "data/uploads/document.pdf",
+  "chunks": 12,
   "status": "indexed"
 }
+```
+
+### List documents
+
+```
+GET /documents
+```
+
+```json
+[
+  { "filename": "document.pdf", "size_bytes": 29498, "chunks": 12 }
+]
+```
+
+`size_bytes` is `null` when chunks exist in the vector database but the file is missing; `chunks` is `0` when a file exists but is not indexed.
+
+### Delete a document
+
+```
+DELETE /documents/{filename}
+```
+
+Removes the file from the uploads folder and all its chunks from ChromaDB. Returns `404` if neither exists.
+
+```json
+{ "files_deleted": 1, "chunks_deleted": 12, "status": "deleted" }
+```
+
+### Delete all documents
+
+```
+DELETE /documents
+```
+
+Empties the uploads folder (hidden files such as `.gitkeep` are kept) and the ChromaDB collection.
+
+```json
+{ "files_deleted": 3, "chunks_deleted": 41, "status": "deleted" }
 ```
 
 ### Ask questions
@@ -325,6 +404,11 @@ Example response:
 
 ```json
 {
-  "answer": "The document contains..."
+  "answer": "The document contains...",
+  "sources": [
+    { "filename": "document.pdf", "page": 1 }
+  ]
 }
 ```
+
+If no document has been indexed yet, the API answers immediately without calling the LLM.

@@ -1,10 +1,35 @@
-from pathlib import Path
+import pytest
+
+from src.services.errors import InvalidDocumentError
 from src.services.pdf_service import PDFService
 
-def test_load_pdf():
-    pdf_service = PDFService()
-    pdf_path = (Path(__file__).parent.parent/"data"/"uploads"/"document.pdf")
 
-    documents = pdf_service.load(str(pdf_path))
+def test_load_pdf(sample_pdf):
+    documents = PDFService().load(str(sample_pdf))
 
-    assert len(documents) > 0
+    assert len(documents) == 2
+    assert "Python is a programming language." in documents[0].page_content
+    assert documents[0].metadata == {"source": "sample.pdf", "page": 0, "total_pages": 2}
+    assert documents[1].metadata["page"] == 1
+
+
+def test_load_pdf_uses_given_source(sample_pdf):
+    documents = PDFService().load(sample_pdf, source="original.pdf")
+
+    assert {d.metadata["source"] for d in documents} == {"original.pdf"}
+
+
+def test_load_invalid_pdf_raises(tmp_path):
+    broken = tmp_path / "broken.pdf"
+    broken.write_bytes(b"%PDF-1.4\nthis is not really a pdf")
+
+    with pytest.raises(InvalidDocumentError):
+        PDFService().load(broken)
+
+
+def test_split_keeps_metadata(sample_pdf):
+    service = PDFService()
+    chunks = service.split(service.load(sample_pdf))
+
+    assert len(chunks) >= 2
+    assert all(chunk.metadata["source"] == "sample.pdf" for chunk in chunks)

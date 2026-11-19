@@ -1,13 +1,7 @@
 import io
-
 import pytest
-
 from src.services.document_service import sanitize_filename
-from src.services.errors import (
-    DocumentNotFoundError,
-    DocumentTooLargeError,
-    InvalidDocumentError,
-)
+from src.services.errors import (DocumentNotFoundError, DocumentTooLargeError, InvalidDocumentError)
 from tests.conftest import make_pdf
 
 
@@ -29,7 +23,6 @@ def test_upload_saves_and_indexes(document_service, fake_vector_store, sample_pd
     assert result.chunks == len(fake_vector_store.documents)
     assert visible_files(upload_directory) == ["report.pdf"]
     assert fake_vector_store.chunk_counts() == {"report.pdf": result.chunks}
-    # No temporary files are left behind.
     assert not list(upload_directory.glob("*.part"))
 
 
@@ -54,10 +47,7 @@ def test_sanitize_filename_rejects_bad_names(filename):
         sanitize_filename(filename)
 
 
-@pytest.mark.parametrize("filename, expected", [
-    ("a/b/c.pdf", "c.pdf"),
-    ("C:\\Users\\x\\c.PDF", "c.PDF"),
-])
+@pytest.mark.parametrize("filename, expected", [("a/b/c.pdf", "c.pdf"), ("C:\\Users\\x\\c.PDF", "c.PDF")])
 def test_sanitize_filename_keeps_base_name(filename, expected):
     assert sanitize_filename(filename) == expected
 
@@ -125,9 +115,7 @@ def test_delete_document(document_service, fake_vector_store, sample_pdf, upload
 def test_delete_document_with_legacy_source_path(document_service, fake_vector_store):
     from langchain_core.documents import Document
 
-    fake_vector_store.add_documents([
-        Document(page_content="old", metadata={"source": "data\\uploads\\old.pdf"}),
-    ])
+    fake_vector_store.add_documents([Document(page_content="old", metadata={"source": "data\\uploads\\old.pdf"})])
 
     result = document_service.delete_document("old.pdf")
 

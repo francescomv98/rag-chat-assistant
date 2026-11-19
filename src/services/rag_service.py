@@ -1,13 +1,10 @@
 from dataclasses import dataclass, field
 from textwrap import dedent
-
 from src.config.settings import settings
 from src.utils.logger import logger
 from src.utils.sources import source_filename
 
-NO_DOCUMENTS_ANSWER = (
-    "No documents have been indexed yet. Upload a PDF first, then ask your question."
-)
+NO_DOCUMENTS_ANSWER = ("No documents have been indexed yet. Upload a PDF first, then ask your question.")
 
 PROMPT_TEMPLATE = dedent("""\
     You are a helpful AI assistant.
@@ -50,10 +47,7 @@ class RAGService:
         """
         Build the context string from retrieved documents.
         """
-        return "\n\n".join(
-            document.page_content
-            for document in documents
-        )
+        return "\n\n".join(document.page_content for document in documents)
 
     def _collect_sources(self, documents) -> list[Source]:
         """
@@ -87,10 +81,7 @@ class RAGService:
         if not documents:
             return RAGAnswer(answer=NO_DOCUMENTS_ANSWER)
 
-        prompt = PROMPT_TEMPLATE.format(
-            context=self._build_context(documents),
-            question=question,
-        )
+        prompt = PROMPT_TEMPLATE.format(context=self._build_context(documents), question=question)
 
         logger.info("Generating answer")
 

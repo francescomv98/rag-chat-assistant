@@ -1,14 +1,5 @@
-"""
-Application services, created lazily on first use.
-
-Creating them on demand (instead of at import time) means importing the app
-does not open the vector database or build OpenAI clients, and lets tests
-replace them through `app.dependency_overrides`.
-"""
 from functools import lru_cache
-
 from langchain_openai import OpenAIEmbeddings
-
 from src.config.settings import settings
 from src.llm.openai_client import OpenAIClient
 from src.services.document_service import DocumentService

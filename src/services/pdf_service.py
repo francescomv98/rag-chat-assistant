@@ -1,10 +1,8 @@
 from pathlib import Path
-
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
-
 from src.config.settings import settings
 from src.services.errors import InvalidDocumentError
 from src.utils.logger import logger
@@ -35,7 +33,7 @@ class PDFService:
         documents = [
             Document(
                 page_content=text,
-                metadata={"source": source, "page": index, "total_pages": len(pages)},
+                metadata={"source": source, "page": index, "total_pages": len(pages)}
             )
             for index, text in enumerate(pages)
             if text.strip()
@@ -49,10 +47,7 @@ class PDFService:
         """
         Split LangChain Documents into smaller chunks.
         """
-        text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=settings.chunk_size,
-            chunk_overlap=settings.chunk_overlap,
-        )
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap)
 
         logger.info("Splitting document into chunks")
 

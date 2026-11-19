@@ -3,14 +3,9 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import BinaryIO
-
 from src.config.settings import settings
 from src.services.embedding_service import EmbeddingService
-from src.services.errors import (
-    DocumentNotFoundError,
-    DocumentTooLargeError,
-    InvalidDocumentError,
-)
+from src.services.errors import (DocumentNotFoundError, DocumentTooLargeError, InvalidDocumentError)
 from src.services.pdf_service import PDFService
 from src.utils.logger import logger
 
@@ -58,13 +53,7 @@ class DocumentService:
     Service responsible for document management.
     """
 
-    def __init__(
-        self,
-        pdf_service: PDFService,
-        embedding_service: EmbeddingService,
-        upload_directory: Path | None = None,
-        max_upload_size_bytes: int | None = None,
-    ):
+    def __init__(self, pdf_service: PDFService, embedding_service: EmbeddingService, upload_directory: Path | None = None, max_upload_size_bytes: int | None = None):
         self.pdf_service = pdf_service
         self.embedding_service = embedding_service
         self.upload_directory = Path(upload_directory or settings.upload_directory)
@@ -86,9 +75,7 @@ class DocumentService:
                 while chunk := stream.read(COPY_BUFFER_SIZE):
                     written += len(chunk)
                     if written > self.max_upload_size_bytes:
-                        raise DocumentTooLargeError(
-                            f"File exceeds the {self.max_upload_size_bytes // (1024 * 1024)} MB limit."
-                        )
+                        raise DocumentTooLargeError(f"File exceeds the {self.max_upload_size_bytes // (1024 * 1024)} MB limit.")
                     buffer.write(chunk)
 
             with open(temp_path, "rb") as buffer:
@@ -137,9 +124,7 @@ class DocumentService:
         chunks = self.pdf_service.split(documents)
 
         if not chunks:
-            raise InvalidDocumentError(
-                "No text could be extracted from the PDF (it may be a scanned image)."
-            )
+            raise InvalidDocumentError("No text could be extracted from the PDF (it may be a scanned image).")
 
         self.embedding_service.replace_documents(source, chunks)
 

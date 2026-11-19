@@ -1,6 +1,5 @@
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-
 from src.config.settings import settings
 
 
@@ -22,5 +21,4 @@ class OpenAIClient:
         """
         response = self.llm.invoke([HumanMessage(content=prompt)])
 
-        # `.text` always returns a string, even when `.content` is a list of parts.
         return response.text

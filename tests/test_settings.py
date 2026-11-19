@@ -1,6 +1,5 @@
 import pytest
 from pydantic import ValidationError
-
 from src.config.settings import BASE_DIR, Settings
 
 

@@ -1,17 +1,14 @@
 import os
 import uuid
 from pathlib import Path
-
 import pytest
 from langchain_core.documents import Document
+from src.services.document_service import DocumentService 
+from src.services.embedding_service import EmbeddingService 
+from src.services.pdf_service import PDFService  
+from src.utils.sources import source_filename  
 
-# Tests never call OpenAI; this only satisfies the required setting when no .env exists.
 os.environ.setdefault("OPENAI_API_KEY", "test-key")
-
-from src.services.document_service import DocumentService  # noqa: E402
-from src.services.embedding_service import EmbeddingService  # noqa: E402
-from src.services.pdf_service import PDFService  # noqa: E402
-from src.utils.sources import source_filename  # noqa: E402
 
 
 def make_pdf(path: Path, pages: list[str]) -> Path:
@@ -158,7 +155,7 @@ def fake_openai_client():
 def sample_pdf(tmp_path):
     return make_pdf(
         tmp_path / "sample.pdf",
-        ["Python is a programming language.", "Paris is the capital of France."],
+        ["Python is a programming language.", "Paris is the capital of France."]
     )
 
 
@@ -176,5 +173,5 @@ def document_service(fake_embeddings, fake_vector_store, upload_directory):
         PDFService(),
         EmbeddingService(fake_embeddings, fake_vector_store),
         upload_directory=upload_directory,
-        max_upload_size_bytes=1024 * 1024,
+        max_upload_size_bytes=1024 * 1024
     )

@@ -1,5 +1,4 @@
 from langchain_core.documents import Document
-
 from src.utils.logger import logger
 
 

@@ -1,8 +1,6 @@
 from collections import Counter
-
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-
 from src.config.settings import settings
 from src.utils.sources import source_filename
 
@@ -16,7 +14,7 @@ class ChromaClient:
         self.vector_store = Chroma(
             collection_name=settings.collection_name,
             embedding_function=embedding_function,
-            persist_directory=str(settings.chroma_directory),
+            persist_directory=str(settings.chroma_directory)
         )
 
     def add_documents(self, documents: list[Document]) -> list[str]:
@@ -55,9 +53,7 @@ class ChromaClient:
         Return the number of stored chunks per file name.
         """
         _, metadatas = self._all_metadata()
-        return dict(Counter(
-            name for name in map(source_filename, metadatas) if name
-        ))
+        return dict(Counter(name for name in map(source_filename, metadatas) if name))
 
     def count(self) -> int:
         return len(self._all_metadata()[0])

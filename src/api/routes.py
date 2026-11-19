@@ -1,17 +1,11 @@
 from dataclasses import asdict
-
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-
 from src.api.dependencies import get_document_service, get_rag_service
 from src.schemas.chat import ChatRequest, ChatResponse
 from src.schemas.document import DeleteResponse, DocumentResponse
 from src.schemas.upload import UploadResponse
 from src.services.document_service import DocumentService
-from src.services.errors import (
-    DocumentError,
-    DocumentNotFoundError,
-    DocumentTooLargeError,
-)
+from src.services.errors import (DocumentError, DocumentNotFoundError, DocumentTooLargeError)
 from src.services.rag_service import RAGService
 from src.utils.logger import logger
 
@@ -36,25 +30,18 @@ def to_http_error(error: DocumentError) -> HTTPException:
 def read_root():
 
     logger.info("Root endpoint called.")
-    return {
-        "message": "Welcome to the RAG Chat Assistant!"
-    }
+    return { "message": "Welcome to the RAG Chat Assistant!" }
 
 
 @router.get("/health")
 def health_check():
 
     logger.info("Health check endpoint called.")
-    return {
-        "status": "ok"
-    }
+    return { "status": "ok" }
 
 
 @router.post("/upload", response_model=UploadResponse)
-def upload_document(
-    file: UploadFile = File(...),
-    document_service: DocumentService = Depends(get_document_service),
-):
+def upload_document(file: UploadFile = File(...), document_service: DocumentService = Depends(get_document_service)):
     try:
         result = document_service.upload(file.filename, file.file)
     except DocumentError as error:
@@ -73,10 +60,7 @@ def list_documents(document_service: DocumentService = Depends(get_document_serv
 
 
 @router.delete("/documents/{filename}", response_model=DeleteResponse)
-def delete_document(
-    filename: str,
-    document_service: DocumentService = Depends(get_document_service),
-):
+def delete_document(filename: str, document_service: DocumentService = Depends(get_document_service)):
     """
     Delete one document from the uploads folder and the vector database.
     """
@@ -107,5 +91,5 @@ def chat(request: ChatRequest, rag_service: RAGService = Depends(get_rag_service
 
     return ChatResponse(
         answer=result.answer,
-        sources=[asdict(source) for source in result.sources],
+        sources=[asdict(source) for source in result.sources]
     )

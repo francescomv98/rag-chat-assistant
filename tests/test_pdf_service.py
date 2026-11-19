@@ -1,5 +1,4 @@
 import pytest
-
 from src.services.errors import InvalidDocumentError
 from src.services.pdf_service import PDFService
 

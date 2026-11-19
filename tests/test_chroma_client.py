@@ -3,7 +3,6 @@ Integration tests against a real (temporary) Chroma database with fake embedding
 """
 import pytest
 from langchain_core.documents import Document
-
 from src.config.settings import settings
 from src.vectorstore.chroma_client import ChromaClient
 

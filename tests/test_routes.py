@@ -1,6 +1,5 @@
 import pytest
 from fastapi.testclient import TestClient
-
 from src.api.dependencies import get_document_service, get_rag_service
 from src.main import app
 from src.services.rag_service import RAGService
@@ -31,9 +30,7 @@ def test_root(client):
 
     assert response.status_code == 200
 
-    assert response.json() == {
-        "message": "Welcome to the RAG Chat Assistant!"
-    }
+    assert response.json() == { "message": "Welcome to the RAG Chat Assistant!" }
 
 
 def test_health(client):
@@ -41,9 +38,7 @@ def test_health(client):
 
     assert response.status_code == 200
 
-    assert response.json() == {
-        "status": "ok"
-    }
+    assert response.json() == { "status": "ok" }
 
 
 def test_ui_is_served(client):
@@ -71,7 +66,6 @@ def test_upload_list_and_delete(client, sample_pdf, upload_directory):
 
 
 def test_upload_accepts_generic_content_type(client, sample_pdf):
-    # Some clients send PDFs as application/octet-stream; the content is what matters.
     response = upload(client, sample_pdf, content_type="application/octet-stream")
 
     assert response.status_code == 200

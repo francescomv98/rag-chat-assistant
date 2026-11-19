@@ -1,5 +1,4 @@
 from langchain_core.documents import Document
-
 from src.services.rag_service import NO_DOCUMENTS_ANSWER, RAGService
 from tests.conftest import FakeEmbeddingService
 
@@ -27,7 +26,7 @@ def test_sources_are_deduplicated(fake_openai_client):
     documents = [
         Document(page_content="a", metadata={"source": "x.pdf", "page": 0}),
         Document(page_content="b", metadata={"source": "x.pdf", "page": 0}),
-        Document(page_content="c", metadata={"source": "data\\uploads\\y.pdf", "page": 2}),
+        Document(page_content="c", metadata={"source": "data\\uploads\\y.pdf", "page": 2})
     ]
     rag_service = RAGService(FakeEmbeddingService(documents), fake_openai_client)
 

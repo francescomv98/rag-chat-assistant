@@ -1,8 +1,7 @@
 from pathlib import Path
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from pypdf import PdfReader
-from pypdf.errors import PyPdfError
+from pypdf import PasswordType, PdfReader
 from src.config.settings import settings
 from src.services.errors import InvalidDocumentError
 from src.utils.logger import logger
@@ -24,10 +23,15 @@ class PDFService:
 
         try:
             reader = PdfReader(file_path)
-            if reader.is_encrypted:
-                reader.decrypt("")
+            # Some PDFs are encrypted with an empty password and open without one.
+            if reader.is_encrypted and reader.decrypt("") == PasswordType.NOT_DECRYPTED:
+                raise InvalidDocumentError("The PDF is password-protected.")
             pages = [page.extract_text() or "" for page in reader.pages]
-        except (PyPdfError, ValueError, OSError) as error:
+        except InvalidDocumentError:
+            raise
+        except Exception as error:
+            # pypdf raises many exception types on malformed files (not only
+            # PyPdfError): any parsing failure is a problem with the uploaded file.
             raise InvalidDocumentError(f"Unable to read PDF: {error}") from error
 
         documents = [

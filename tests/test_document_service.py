@@ -41,7 +41,7 @@ def test_upload_strips_directories_from_filename(document_service, sample_pdf, u
     assert not (upload_directory.parent.parent / "evil.pdf").exists()
 
 
-@pytest.mark.parametrize("filename", [None, "", "notes.txt", "..", ".hidden.pdf", "dir/"])
+@pytest.mark.parametrize("filename", [None, "", "notes.txt", "..", ".hidden.pdf", "dir/", "what?.pdf", "a<b>.pdf", "dir/a:b.pdf", "bad\x00name.pdf", "x" * 252 + ".pdf"])
 def test_sanitize_filename_rejects_bad_names(filename):
     with pytest.raises(InvalidDocumentError):
         sanitize_filename(filename)
@@ -140,3 +140,13 @@ def test_delete_all(document_service, fake_vector_store, sample_pdf, upload_dire
     assert fake_vector_store.documents == []
     assert (upload_directory / ".gitkeep").exists()
     assert visible_files(upload_directory) == []
+
+
+def test_delete_all_keeps_files_that_are_not_pdfs(document_service, sample_pdf, upload_directory):
+    document_service.upload("a.pdf", io.BytesIO(sample_pdf.read_bytes()))
+    (upload_directory / "notes.txt").write_text("keep me")
+
+    result = document_service.delete_all()
+
+    assert result.files_deleted == 1
+    assert visible_files(upload_directory) == ["notes.txt"]

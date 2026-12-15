@@ -1,4 +1,5 @@
 import pytest
+from pypdf import PdfWriter
 from src.services.errors import InvalidDocumentError
 from src.services.pdf_service import PDFService
 
@@ -24,6 +25,16 @@ def test_load_invalid_pdf_raises(tmp_path):
 
     with pytest.raises(InvalidDocumentError):
         PDFService().load(broken)
+
+
+def test_load_password_protected_pdf_raises(sample_pdf, tmp_path):
+    writer = PdfWriter(clone_from=sample_pdf)
+    writer.encrypt("secret", algorithm="RC4-128")
+    protected = tmp_path / "protected.pdf"
+    writer.write(protected)
+
+    with pytest.raises(InvalidDocumentError, match="password-protected"):
+        PDFService().load(protected)
 
 
 def test_split_keeps_metadata(sample_pdf):

@@ -1,4 +1,6 @@
 import os
+import re
+import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
@@ -12,6 +14,10 @@ from src.utils.logger import logger
 PDF_SIGNATURE = b"%PDF-"
 COPY_BUFFER_SIZE = 1024 * 1024
 TEMP_SUFFIX = ".part"
+MAX_FILENAME_LENGTH = 255
+# Characters that are invalid in Windows file names, plus control characters.
+# Rejected on every platform so the same names work everywhere.
+INVALID_FILENAME_CHARS = re.compile(r'[<>:"|?*\x00-\x1f]')
 
 
 @dataclass
@@ -45,6 +51,12 @@ def sanitize_filename(filename: str | None) -> str:
     if not name or name.startswith(".") or not name.lower().endswith(".pdf"):
         raise InvalidDocumentError("A file name ending in .pdf is required.")
 
+    if len(name) > MAX_FILENAME_LENGTH:
+        raise InvalidDocumentError(f"The file name must be at most {MAX_FILENAME_LENGTH} characters long.")
+
+    if INVALID_FILENAME_CHARS.search(name):
+        raise InvalidDocumentError('The file name must not contain control characters or any of < > : " | ? *')
+
     return name
 
 
@@ -58,9 +70,25 @@ class DocumentService:
         self.embedding_service = embedding_service
         self.upload_directory = Path(upload_directory or settings.upload_directory)
         self.max_upload_size_bytes = max_upload_size_bytes or settings.max_upload_size_bytes
+        # Serializes changes to the uploads folder and the vector store. Requests
+        # run in a thread pool, and without it two uploads of the same file could
+        # both keep their chunks, or "delete all" could run in the middle of an upload.
+        self._write_lock = threading.Lock()
 
     def _path_for(self, filename: str) -> Path:
         return self.upload_directory / sanitize_filename(filename)
+
+    def _uploaded_pdfs(self) -> list[Path]:
+        """
+        Return the visible PDF files in the uploads folder (temporary uploads are hidden).
+        """
+        if not self.upload_directory.is_dir():
+            return []
+        return [
+            path
+            for path in self.upload_directory.iterdir()
+            if path.is_file() and path.suffix.lower() == ".pdf" and not path.name.startswith(".")
+        ]
 
     def _write_temp_file(self, stream: BinaryIO) -> Path:
         """
@@ -98,8 +126,9 @@ class DocumentService:
         temp_path = self._write_temp_file(stream)
 
         try:
-            chunks = self.ingest(temp_path, source=name)
-            os.replace(temp_path, self.upload_directory / name)
+            with self._write_lock:
+                chunks = self.ingest(temp_path, source=name)
+                os.replace(temp_path, self.upload_directory / name)
         finally:
             temp_path.unlink(missing_ok=True)
 
@@ -140,12 +169,7 @@ class DocumentService:
         so inconsistencies are visible and can be cleaned up.
         """
         chunk_counts = self.embedding_service.chunk_counts()
-
-        sizes: dict[str, int] = {}
-        if self.upload_directory.exists():
-            for path in self.upload_directory.iterdir():
-                if path.is_file() and path.suffix.lower() == ".pdf" and not path.name.startswith("."):
-                    sizes[path.name] = path.stat().st_size
+        sizes = {path.name: path.stat().st_size for path in self._uploaded_pdfs()}
 
         return [
             DocumentInfo(filename=name, size_bytes=sizes.get(name), chunks=chunk_counts.get(name, 0))
@@ -158,11 +182,12 @@ class DocumentService:
         """
         path = self._path_for(filename)
 
-        chunks_deleted = self.embedding_service.delete_documents(path.name)
+        with self._write_lock:
+            chunks_deleted = self.embedding_service.delete_documents(path.name)
 
-        file_deleted = path.is_file()
-        if file_deleted:
-            path.unlink()
+            file_deleted = path.is_file()
+            if file_deleted:
+                path.unlink()
 
         if not file_deleted and chunks_deleted == 0:
             raise DocumentNotFoundError(f"Document not found: {path.name}")
@@ -173,17 +198,19 @@ class DocumentService:
 
     def delete_all(self) -> DeleteResult:
         """
-        Delete every uploaded file and every chunk in the vector store.
-        Hidden files such as .gitkeep are kept.
-        """
-        chunks_deleted = self.embedding_service.clear()
+        Delete every uploaded PDF and every chunk in the vector store.
 
-        files_deleted = 0
-        if self.upload_directory.exists():
-            for path in self.upload_directory.iterdir():
-                if path.is_file() and not path.name.startswith("."):
-                    path.unlink()
-                    files_deleted += 1
+        Only the files that list_documents shows are removed: hidden files such
+        as .gitkeep and files that are not PDFs are kept, so a misconfigured
+        UPLOAD_DIRECTORY cannot wipe unrelated files.
+        """
+        with self._write_lock:
+            chunks_deleted = self.embedding_service.clear()
+
+            files_deleted = 0
+            for path in self._uploaded_pdfs():
+                path.unlink()
+                files_deleted += 1
 
         logger.info(f"Deleted all documents ({files_deleted} files, {chunks_deleted} chunks)")
 

@@ -39,6 +39,17 @@ class Settings(BaseSettings):
             raise ValueError("OPENAI_API_KEY must not be empty. Set it in the .env file (see .env.example).")
         return SecretStr(key)
 
+    @field_validator("upload_directory", "chroma_directory", mode="before")
+    @classmethod
+    def reject_empty_directory(cls, value, info):
+        """
+        An empty value would point to the project root, where "delete all"
+        would remove the PDFs and Chroma would write its files.
+        """
+        if str(value).strip() in ("", "."):
+            raise ValueError(f"{info.field_name.upper()} must not be empty. Remove the line to use the default.")
+        return value
+
     @field_validator("upload_directory", "chroma_directory")
     @classmethod
     def resolve_relative_to_project(cls, value: Path) -> Path:

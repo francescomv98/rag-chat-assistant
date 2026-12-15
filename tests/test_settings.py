@@ -25,3 +25,11 @@ def test_api_key_is_stripped():
     settings = Settings(_env_file=None, openai_api_key="  key  ")
 
     assert settings.openai_api_key.get_secret_value() == "key"
+
+
+
+@pytest.mark.parametrize("field", ["upload_directory", "chroma_directory"])
+@pytest.mark.parametrize("value", ["", " ", "."])
+def test_empty_directory_is_rejected(field, value):
+    with pytest.raises(ValidationError, match="must not be empty"):
+        Settings(_env_file=None, openai_api_key="key", **{field: value})

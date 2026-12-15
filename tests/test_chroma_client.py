@@ -43,3 +43,34 @@ def test_reset_empties_collection_and_stays_usable(chroma):
 
     chroma.add_documents(docs("c.pdf", 1))
     assert chroma.chunk_counts() == {"c.pdf": 1}
+
+
+def test_add_and_delete_in_batches(chroma, monkeypatch):
+    monkeypatch.setattr(chroma, "_batch_size", lambda: 2)
+
+    ids = chroma.add_documents(docs("a.pdf", 5))
+
+    assert len(ids) == 5
+    assert chroma.chunk_counts() == {"a.pdf": 5}
+
+    chroma.delete_ids(ids)
+    assert chroma.is_empty()
+
+
+def test_failed_batch_removes_the_chunks_already_added(chroma, monkeypatch):
+    monkeypatch.setattr(chroma, "_batch_size", lambda: 2)
+    add = chroma.vector_store.add_documents
+    calls = []
+
+    def fail_on_second_batch(batch):
+        calls.append(batch)
+        if len(calls) == 2:
+            raise RuntimeError("Chroma error")
+        return add(batch)
+
+    monkeypatch.setattr(chroma.vector_store, "add_documents", fail_on_second_batch)
+
+    with pytest.raises(RuntimeError):
+        chroma.add_documents(docs("a.pdf", 5))
+
+    assert chroma.is_empty()

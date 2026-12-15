@@ -1,4 +1,5 @@
 from collections import Counter
+import chromadb
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from src.config.settings import settings
@@ -11,17 +12,41 @@ class ChromaClient:
     """
 
     def __init__(self, embedding_function):
+        self.client = chromadb.PersistentClient(path=str(settings.chroma_directory))
         self.vector_store = Chroma(
+            client=self.client,
             collection_name=settings.collection_name,
-            embedding_function=embedding_function,
-            persist_directory=str(settings.chroma_directory)
+            embedding_function=embedding_function
         )
+
+    def _batch_size(self) -> int:
+        """
+        Largest number of chunks Chroma accepts in one write.
+        """
+        return self.client.get_max_batch_size()
+
+    def _batches(self, items: list) -> list[list]:
+        size = self._batch_size()
+        return [items[start:start + size] for start in range(0, len(items), size)]
 
     def add_documents(self, documents: list[Document]) -> list[str]:
         """
         Add documents to the vector store and return their ids.
+
+        Chroma rejects writes larger than its maximum batch size (a few thousand
+        chunks, that is a PDF of roughly 1,500 pages), so the documents are added
+        in batches. If a batch fails, the chunks already added are removed, so a
+        failed upload leaves nothing behind.
         """
-        return self.vector_store.add_documents(documents)
+        ids: list[str] = []
+        try:
+            for batch in self._batches(documents):
+                ids.extend(self.vector_store.add_documents(batch))
+        except BaseException:
+            self.delete_ids(ids)
+            raise
+
+        return ids
 
     def similarity_search(self, query: str, k: int = 4) -> list[Document]:
         """
@@ -45,8 +70,9 @@ class ChromaClient:
         ]
 
     def delete_ids(self, ids: list[str]) -> None:
-        if ids:
-            self.vector_store.delete(ids=ids)
+        # Deletions have the same batch size limit as additions.
+        for batch in self._batches(ids):
+            self.vector_store.delete(ids=batch)
 
     def chunk_counts(self) -> dict[str, int]:
         """

@@ -74,3 +74,24 @@ def test_failed_batch_removes_the_chunks_already_added(chroma, monkeypatch):
         chroma.add_documents(docs("a.pdf", 5))
 
     assert chroma.is_empty()
+
+
+def test_failed_cleanup_keeps_the_original_error(chroma, monkeypatch):
+    monkeypatch.setattr(chroma, "_batch_size", lambda: 2)
+    add = chroma.vector_store.add_documents
+    calls = []
+
+    def fail_on_second_batch(batch):
+        calls.append(batch)
+        if len(calls) == 2:
+            raise RuntimeError("original error")
+        return add(batch)
+
+    def fail_cleanup(ids):
+        raise ConnectionError("cleanup error")
+
+    monkeypatch.setattr(chroma.vector_store, "add_documents", fail_on_second_batch)
+    monkeypatch.setattr(chroma, "delete_ids", fail_cleanup)
+
+    with pytest.raises(RuntimeError, match="original error"):
+        chroma.add_documents(docs("a.pdf", 5))

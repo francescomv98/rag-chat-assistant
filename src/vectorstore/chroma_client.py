@@ -3,6 +3,7 @@ import chromadb
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from src.config.settings import settings
+from src.utils.logger import logger
 from src.utils.sources import source_filename
 
 
@@ -43,7 +44,11 @@ class ChromaClient:
             for batch in self._batches(documents):
                 ids.extend(self.vector_store.add_documents(batch))
         except BaseException:
-            self.delete_ids(ids)
+            # If the cleanup fails too, the original error is the one worth reporting.
+            try:
+                self.delete_ids(ids)
+            except Exception:
+                logger.exception(f"Unable to remove {len(ids)} chunks of a failed upload")
             raise
 
         return ids

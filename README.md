@@ -26,9 +26,10 @@ Built with **FastAPI**, **LangChain**, **ChromaDB** and **OpenAI**, using a laye
 ## Features
 
 **Chat with documents**
-- Answers grounded only in the uploaded PDFs; the assistant says when it doesn't know
-- Each answer lists the source files and pages
-- Answers come in the same language as the question
+- Answers only questions about the uploaded PDFs, using only their content
+- Questions on other topics, or whose answer isn't in the documents, get a default reply instead of an answer
+- Every reply, default replies included, comes in the same language as the question
+- Each answer lists the source files and pages (default replies have no sources)
 
 **Document management**
 - Upload by drag & drop from the web interface or through the REST API
@@ -128,7 +129,7 @@ Settings are read from environment variables or from the `.env` file (start from
 | Variable | Default | Description |
 |---|---|---|
 | `OPENAI_API_KEY` | — (required) | OpenAI API key |
-| `CHAT_MODEL` | `gpt-4.1-mini` | Model used to generate answers |
+| `CHAT_MODEL` | `gpt-4.1-mini` | Model used to generate answers (it must support [structured outputs](https://platform.openai.com/docs/guides/structured-outputs)) |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | Model used to create embeddings |
 | `UPLOAD_DIRECTORY` | `data/uploads` | Folder where uploaded PDFs are stored |
 | `CHROMA_DIRECTORY` | `chroma_db` | Folder where ChromaDB stores its data |
@@ -254,7 +255,25 @@ curl -X POST http://localhost:8000/chat \
 }
 ```
 
-Page numbers start from 1. Empty questions are rejected with `422`. If no document has been indexed yet, the API answers right away with a message asking you to upload a PDF, without calling OpenAI.
+Page numbers start from 1. Empty questions are rejected with `422`.
+
+The assistant only answers questions about the uploaded documents, in the language of the question. In the other cases it returns a default reply, translated into the language of the question, with an empty `sources` list:
+
+| Case | Default reply (in English) |
+|---|---|
+| No document uploaded yet | *I can only answer questions about the uploaded documents, and no document has been uploaded yet. Upload a PDF, then ask your question again.* |
+| Question on another topic, or answer not in the documents | *I can only answer questions about the uploaded documents, and I couldn't find the answer in them. I can't answer questions on other topics.* |
+
+For example, asking *"Chi ha vinto i mondiali del 2006?"* about a document on another subject returns:
+
+```json
+{
+  "answer": "Posso rispondere solo a domande sui documenti caricati e non ho trovato la risposta al loro interno. Non posso rispondere a domande su altri argomenti.",
+  "sources": []
+}
+```
+
+When no document is uploaded, only the chat model is called, to translate the reply (no embeddings, no search). If that call fails, the English reply is returned.
 
 ---
 
@@ -288,11 +307,12 @@ flowchart LR
 5. Only then is the PDF moved into the uploads folder.
 
 **Question answering**
-1. If no chunk is stored yet, a fixed message asking to upload a PDF is returned, without calling OpenAI.
+1. If no chunk is stored yet, the model only translates the "no documents" default reply into the language of the question.
 2. The question is turned into an embedding.
 3. ChromaDB returns the `TOP_K` most similar chunks.
-4. The chunks are put into a prompt that tells the model to answer only from that context.
-5. The model's answer is returned together with the distinct files and pages of the chunks used.
+4. The model gets its rules in a system message (answer only from the excerpts, in the language of the question, otherwise give the default reply), and the excerpts with the question in a separate user message. Keeping them apart makes it harder for a question or a document to override the rules.
+5. The model returns a structured reply: the text, and whether it was answered from the excerpts.
+6. An answer is returned with the distinct files and pages of the chunks used; a default reply is returned without sources.
 
 ---
 
@@ -406,3 +426,4 @@ This is a learning and demo project. Known limitations:
 - **No conversation memory.** Each question is answered on its own, without the previous messages.
 - **Single shared collection.** All users and documents share the same knowledge base.
 - **Unique file names.** Documents are identified by file name, so uploading a different file with the same name replaces the previous one.
+- **The topic restriction relies on the model.** The model decides whether a question is about the documents and recognizes its language. It follows the rules reliably, but this is not a hard guarantee, especially against deliberate attempts to get around them.

@@ -38,7 +38,7 @@ Built with **FastAPI**, **LangChain**, **ChromaDB** and **OpenAI**, using a laye
 
 **Robustness**
 - Upload checks: `.pdf` name, safe file name (no path traversal, no invalid characters), real PDF content, size limit
-- Corrupted and password-protected PDFs are rejected with a clear message
+- Corrupted and password-protected PDFs are rejected with a clear message (PDFs that only restrict printing or copying are read normally)
 - A failed upload leaves nothing behind, and a failed re-upload keeps the previous version
 - Concurrent uploads and deletions are serialized, so they can't leave duplicate chunks
 - Clear error codes: `400` invalid file, `404` not found, `413` file too large
@@ -74,8 +74,11 @@ python -m venv .venv
 
 | OS | Command |
 |---|---|
-| Windows | `.venv\Scripts\activate` |
+| Windows (PowerShell / Command Prompt) | `.venv\Scripts\activate` |
+| Windows (Git Bash) | `source .venv/Scripts/activate` |
 | Linux / macOS | `source .venv/bin/activate` |
+
+Run all the following commands from the project root, with the virtual environment active.
 
 > **Windows PowerShell:** if activation fails with *"running scripts is disabled on this system"*, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
 
@@ -285,10 +288,11 @@ flowchart LR
 5. Only then is the PDF moved into the uploads folder.
 
 **Question answering**
-1. The question is turned into an embedding.
-2. ChromaDB returns the `TOP_K` most similar chunks.
-3. The chunks are put into a prompt that tells the model to answer only from that context.
-4. The model's answer is returned together with the distinct files and pages of the chunks used.
+1. If no chunk is stored yet, a fixed message asking to upload a PDF is returned, without calling OpenAI.
+2. The question is turned into an embedding.
+3. ChromaDB returns the `TOP_K` most similar chunks.
+4. The chunks are put into a prompt that tells the model to answer only from that context.
+5. The model's answer is returned together with the distinct files and pages of the chunks used.
 
 ---
 
@@ -389,7 +393,7 @@ The test suite runs completely offline and never touches your real data:
 - **ChromaDB** is replaced by an in-memory fake, except in `test_chroma_client.py`, which uses a real ChromaDB in a temporary folder.
 - **Uploads** go to a temporary folder.
 - **Test PDFs** are generated on the fly, so the tests need no sample files.
-- **`OPENAI_API_KEY`** is set to a dummy value, so the tests run without a `.env` file and never use your real key (unless `OPENAI_API_KEY` is already set as an environment variable; it is still never used, because OpenAI is replaced by fakes).
+- **No `.env` needed:** a dummy `OPENAI_API_KEY` is used when none is set in the environment. Your real key is never sent anywhere, because OpenAI is replaced by fakes.
 
 ---
 

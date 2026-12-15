@@ -42,8 +42,9 @@ Built with **FastAPI**, **LangChain**, **ChromaDB** and **OpenAI**, using a laye
 - Corrupted and password-protected PDFs are rejected with a clear message (PDFs that only restrict printing or copying are read normally)
 - A failed upload leaves nothing behind, and a failed re-upload keeps the previous version
 - Concurrent uploads and deletions are serialized, so they can't leave duplicate chunks
-- Clear error codes: `400` invalid file, `404` not found, `413` file too large
-- Requests to OpenAI time out after 60 seconds instead of hanging
+- Large PDFs (thousands of chunks) are stored in batches, within ChromaDB's limits
+- Clear error codes: `400` invalid file, `404` not found, `409` name conflict, `413` file too large
+- Each request to OpenAI times out after 60 seconds and is retried up to 2 times, instead of hanging
 - Configuration validated at startup with Pydantic Settings (an empty API key stops the app with a clear error)
 
 **Developer experience**
@@ -141,7 +142,7 @@ Settings are read from environment variables or from the `.env` file (start from
 | `APP_NAME` | `RAG Chat Assistant` | Name shown in the API docs |
 | `APP_VERSION` | `1.0.0` | Version shown in the API docs |
 
-Relative paths are resolved from the project root, so the application uses the same folders whichever directory you start it from.
+Relative paths are resolved from the project root, so the application uses the same folders whichever directory you start it from. `UPLOAD_DIRECTORY` and `CHROMA_DIRECTORY` can't be empty: an empty value would point to the project root, so the application refuses to start.
 
 > **Note:** if you change `EMBEDDING_MODEL`, clear the existing documents and upload them again. Embeddings created by different models can't be compared.
 
@@ -191,10 +192,13 @@ curl -F "file=@document.pdf" http://localhost:8000/upload
 |---|---|
 | `200` | Document indexed |
 | `400` | Not a valid PDF, password-protected, invalid file name, or no extractable text |
+| `409` | A document with the same name in different letter case already exists |
 | `413` | File larger than `MAX_UPLOAD_SIZE_MB` |
 | `500` | Indexing failed (for example, an OpenAI error) |
 
-If a file with the same name already exists, it is replaced, together with its chunks.
+If a file with the same name already exists, it is replaced, together with its chunks. A name that differs only in letter case (`Report.pdf` and `report.pdf`) is rejected with `409`, because Windows and macOS treat both as the same file: upload it with the existing name to replace it, or delete the existing document first.
+
+The size limit is checked once the whole file has been received, so it doesn't protect the server against very large uploads.
 
 The file name must end in `.pdf`, be at most 255 characters long, and not contain control characters or any of `< > : " | ? *`. Any folder part of the name is ignored.
 
@@ -273,9 +277,9 @@ For example, asking *"Chi ha vinto i mondiali del 2006?"* about a document on an
 }
 ```
 
-The second reply is also used when OpenAI refuses a question for safety reasons, instead of returning an error.
+Default replies always replace whatever the model wrote, so a question on another topic never gets an answer from the model's general knowledge. The second reply is also used when OpenAI refuses a question for safety reasons, instead of returning an error.
 
-When no document is uploaded, only the chat model is called, to translate the reply (no embeddings, no search). If a translation fails, the English reply is returned.
+Default replies are translated by the chat model, in a separate short call (when no document is uploaded, it is the only call: no embeddings, no search). If a translation fails, the English reply is returned.
 
 ---
 
@@ -312,9 +316,9 @@ flowchart LR
 1. If no chunk is stored yet, the model only translates the "no documents" default reply into the language of the question.
 2. The question is turned into an embedding.
 3. ChromaDB returns the `TOP_K` most similar chunks.
-4. The model gets its rules in a system message (answer only from the excerpts, in the language of the question, otherwise give the default reply), and the excerpts with the question in a separate user message. Keeping them apart makes it harder for a question or a document to override the rules.
-5. The model returns a structured reply: the text, and whether it was answered from the excerpts.
-6. An answer is returned with the distinct files and pages of the chunks used; a default reply is returned without sources.
+4. The model gets its rules in a system message (answer only from the excerpts, in the language of the question, otherwise don't answer), and the excerpts with the question in a separate user message. Keeping them apart makes it harder for a question or a document to override the rules.
+5. The model returns a structured reply: the answer, and whether it was answered from the excerpts.
+6. An answer is returned with the distinct files and pages of the chunks used. Otherwise the second default reply is translated into the language of the question and returned without sources.
 
 ---
 
@@ -428,5 +432,6 @@ This is a learning and demo project. Known limitations:
 - **No OCR.** Scanned PDFs (images only) are rejected because there is no text to extract.
 - **No conversation memory.** Each question is answered on its own, without the previous messages.
 - **Single shared collection.** All users and documents share the same knowledge base.
-- **Unique file names.** Documents are identified by file name, so uploading a different file with the same name replaces the previous one.
+- **Unique file names.** Documents are identified by file name, so uploading a different file with the same name replaces the previous one. Names that differ only in letter case are rejected.
+- **Clearing while chatting.** A question or a document list request that arrives at the exact moment of a "Clear all" can fail once; the next one works.
 - **The topic restriction relies on the model.** The model decides whether a question is about the documents and recognizes its language. It follows the rules reliably, but this is not a hard guarantee, especially against deliberate attempts to get around them.

@@ -273,7 +273,9 @@ For example, asking *"Chi ha vinto i mondiali del 2006?"* about a document on an
 }
 ```
 
-When no document is uploaded, only the chat model is called, to translate the reply (no embeddings, no search). If that call fails, the English reply is returned.
+The second reply is also used when OpenAI refuses a question for safety reasons, instead of returning an error.
+
+When no document is uploaded, only the chat model is called, to translate the reply (no embeddings, no search). If a translation fails, the English reply is returned.
 
 ---
 

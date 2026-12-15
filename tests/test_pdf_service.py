@@ -37,6 +37,21 @@ def test_load_password_protected_pdf_raises(sample_pdf, tmp_path):
         PDFService().load(protected)
 
 
+def test_load_aes_pdf_without_user_password(sample_pdf, tmp_path):
+    """
+    PDFs that only restrict permissions (empty user password) must be readable.
+    AES encryption needs the "cryptography" package.
+    """
+    writer = PdfWriter(clone_from=sample_pdf)
+    writer.encrypt(user_password="", owner_password="owner", algorithm="AES-256")
+    restricted = tmp_path / "restricted.pdf"
+    writer.write(restricted)
+
+    documents = PDFService().load(restricted)
+
+    assert "Python is a programming language." in documents[0].page_content
+
+
 def test_split_keeps_metadata(sample_pdf):
     service = PDFService()
     chunks = service.split(service.load(sample_pdf))

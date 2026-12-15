@@ -2,6 +2,7 @@ from pathlib import Path
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PasswordType, PdfReader
+from pypdf.errors import DependencyError
 from src.config.settings import settings
 from src.services.errors import InvalidDocumentError
 from src.utils.logger import logger
@@ -27,7 +28,9 @@ class PDFService:
             if reader.is_encrypted and reader.decrypt("") == PasswordType.NOT_DECRYPTED:
                 raise InvalidDocumentError("The PDF is password-protected.")
             pages = [page.extract_text() or "" for page in reader.pages]
-        except InvalidDocumentError:
+        except (InvalidDocumentError, DependencyError):
+            # A missing optional dependency (such as "cryptography" for AES
+            # encryption) is a server problem, not a problem with the file.
             raise
         except Exception as error:
             # pypdf raises many exception types on malformed files (not only

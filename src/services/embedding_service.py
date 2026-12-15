@@ -47,6 +47,12 @@ class EmbeddingService:
 
         return len(ids)
 
+    def has_documents(self) -> bool:
+        """
+        Return True if at least one chunk is stored. Makes no call to the embedding model.
+        """
+        return not self.vector_store.is_empty()
+
     def chunk_counts(self) -> dict[str, int]:
         return self.vector_store.chunk_counts()
 

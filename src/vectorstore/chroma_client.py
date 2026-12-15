@@ -56,7 +56,12 @@ class ChromaClient:
         return dict(Counter(name for name in map(source_filename, metadatas) if name))
 
     def count(self) -> int:
-        return len(self._all_metadata()[0])
+        # Ids are always returned; include=[] skips loading the metadata.
+        return len(self.vector_store.get(include=[])["ids"])
+
+    def is_empty(self) -> bool:
+        # Fetching a single id is enough, and no embedding is computed.
+        return not self.vector_store.get(limit=1, include=[])["ids"]
 
     def reset(self) -> None:
         """

@@ -43,3 +43,11 @@ def test_answer_without_documents_skips_llm(fake_openai_client):
     assert result.answer == NO_DOCUMENTS_ANSWER
     assert result.sources == []
     assert fake_openai_client.last_prompt is None
+
+
+def test_answer_without_documents_skips_embedding(fake_openai_client):
+    embedding_service = FakeEmbeddingService(documents=[])
+
+    RAGService(embedding_service, fake_openai_client).answer("Anything?")
+
+    assert embedding_service.last_query is None

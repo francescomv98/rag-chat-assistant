@@ -74,6 +74,11 @@ class RAGService:
         """
         logger.info(f"Received question ({len(question)} chars)")
 
+        # Checked first: embedding the question would otherwise call OpenAI for nothing.
+        if not self.embedding_service.has_documents():
+            logger.info("No documents indexed, skipping retrieval")
+            return RAGAnswer(answer=NO_DOCUMENTS_ANSWER)
+
         documents = self.embedding_service.similarity_search(query=question, k=settings.top_k)
 
         logger.info(f"Retrieved {len(documents)} context documents")

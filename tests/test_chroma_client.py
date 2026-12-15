@@ -18,9 +18,12 @@ def docs(source, n):
 
 
 def test_add_count_and_delete_by_filename(chroma):
+    assert chroma.is_empty()
+
     chroma.add_documents(docs("a.pdf", 3) + docs("data\\uploads\\b.pdf", 2))
 
     assert chroma.count() == 5
+    assert not chroma.is_empty()
     assert chroma.chunk_counts() == {"a.pdf": 3, "b.pdf": 2}
 
     ids = chroma.get_ids_by_filename("b.pdf")
@@ -35,6 +38,7 @@ def test_reset_empties_collection_and_stays_usable(chroma):
 
     chroma.reset()
     assert chroma.count() == 0
+    assert chroma.is_empty()
     assert chroma.similarity_search("anything") == []
 
     chroma.add_documents(docs("c.pdf", 1))

@@ -37,10 +37,13 @@ Built with **FastAPI**, **LangChain**, **ChromaDB** and **OpenAI**, using a laye
 - Re-uploading a file replaces its previous version instead of duplicating it
 
 **Robustness**
-- Upload checks: `.pdf` name, real PDF content, size limit, protection against path traversal
+- Upload checks: `.pdf` name, safe file name (no path traversal, no invalid characters), real PDF content, size limit
+- Corrupted and password-protected PDFs are rejected with a clear message
 - A failed upload leaves nothing behind, and a failed re-upload keeps the previous version
+- Concurrent uploads and deletions are serialized, so they can't leave duplicate chunks
 - Clear error codes: `400` invalid file, `404` not found, `413` file too large
-- Configuration validated at startup with Pydantic Settings
+- Requests to OpenAI time out after 60 seconds instead of hanging
+- Configuration validated at startup with Pydantic Settings (an empty API key stops the app with a clear error)
 
 **Developer experience**
 - Interactive API docs (Swagger UI)
@@ -74,6 +77,8 @@ python -m venv .venv
 | Windows | `.venv\Scripts\activate` |
 | Linux / macOS | `source .venv/bin/activate` |
 
+> **Windows PowerShell:** if activation fails with *"running scripts is disabled on this system"*, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and try again.
+
 ### 3. Install the dependencies
 
 ```bash
@@ -82,13 +87,22 @@ pip install -r requirements.txt
 
 ### 4. Add your OpenAI API key
 
-Create a `.env` file in the project root:
+Copy the example configuration file to `.env`:
+
+| OS | Command |
+|---|---|
+| Windows | `copy .env.example .env` |
+| Linux / macOS | `cp .env.example .env` |
+
+Then open `.env` and set your key:
 
 ```env
-OPENAI_API_KEY=your_openai_api_key
+OPENAI_API_KEY=sk-...
 ```
 
-This is the only required setting. See [Configuration](#configuration) for the optional ones.
+This is the only required setting: the application won't start while it is missing or empty. The other settings are listed, commented out, with their default values; see [Configuration](#configuration).
+
+> `.env` is ignored by git, so your key is never committed. `.env.example` is the template that is committed.
 
 ### 5. Start the server
 
@@ -106,7 +120,7 @@ uvicorn src.main:app --reload
 
 ## Configuration
 
-Settings are read from environment variables or from the `.env` file.
+Settings are read from environment variables or from the `.env` file (start from [`.env.example`](.env.example)). Environment variables take precedence over the `.env` file.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -172,11 +186,13 @@ curl -F "file=@document.pdf" http://localhost:8000/upload
 | Status | Meaning |
 |---|---|
 | `200` | Document indexed |
-| `400` | Not a valid PDF, wrong file name, or no extractable text |
+| `400` | Not a valid PDF, password-protected, invalid file name, or no extractable text |
 | `413` | File larger than `MAX_UPLOAD_SIZE_MB` |
 | `500` | Indexing failed (for example, an OpenAI error) |
 
 If a file with the same name already exists, it is replaced, together with its chunks.
+
+The file name must end in `.pdf`, be at most 255 characters long, and not contain control characters or any of `< > : " | ? *`. Any folder part of the name is ignored.
 
 ### `GET /documents`
 
@@ -208,7 +224,7 @@ Returns `404` if the document exists neither as a file nor in the database.
 
 ### `DELETE /documents`
 
-Deletes **all** documents: it empties the uploads folder (hidden files such as `.gitkeep` are kept) and the ChromaDB collection.
+Deletes **all** documents: every PDF in the uploads folder and the whole ChromaDB collection. Hidden files (such as `.gitkeep`) and files that are not PDFs are kept.
 
 ```bash
 curl -X DELETE http://localhost:8000/documents
@@ -235,7 +251,7 @@ curl -X POST http://localhost:8000/chat \
 }
 ```
 
-Page numbers start from 1. Empty questions are rejected with `422`. If no document has been indexed yet, the API answers right away without calling the LLM.
+Page numbers start from 1. Empty questions are rejected with `422`. If no document has been indexed yet, the API answers right away with a message asking you to upload a PDF, without calling OpenAI.
 
 ---
 
@@ -353,6 +369,7 @@ rag-chat-assistant/
 ├── data/
 │   └── uploads/                   # Uploaded PDFs (gitignored)
 ├── chroma_db/                     # Vector database (gitignored)
+├── .env.example                   # Configuration template (copy it to .env)
 ├── .env                           # Local configuration (gitignored)
 ├── requirements.txt
 └── README.md
@@ -372,7 +389,7 @@ The test suite runs completely offline and never touches your real data:
 - **ChromaDB** is replaced by an in-memory fake, except in `test_chroma_client.py`, which uses a real ChromaDB in a temporary folder.
 - **Uploads** go to a temporary folder.
 - **Test PDFs** are generated on the fly, so the tests need no sample files.
-- **`OPENAI_API_KEY`** is filled with a dummy value when no `.env` is present.
+- **`OPENAI_API_KEY`** is set to a dummy value, so the tests run without a `.env` file and never use your real key (unless `OPENAI_API_KEY` is already set as an environment variable; it is still never used, because OpenAI is replaced by fakes).
 
 ---
 

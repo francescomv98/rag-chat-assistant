@@ -1,7 +1,8 @@
 import io
 import pytest
 from src.services.document_service import sanitize_filename
-from src.services.errors import (DocumentNotFoundError, DocumentTooLargeError, InvalidDocumentError)
+from src.services.errors import (DocumentConflictError, DocumentNotFoundError, DocumentTooLargeError,
+                                 InvalidDocumentError)
 from tests.conftest import make_pdf
 
 
@@ -150,3 +151,31 @@ def test_delete_all_keeps_files_that_are_not_pdfs(document_service, sample_pdf, 
 
     assert result.files_deleted == 1
     assert visible_files(upload_directory) == ["notes.txt"]
+
+
+def test_upload_rejects_name_differing_only_in_case(document_service, fake_vector_store, sample_pdf, upload_directory):
+    first = document_service.upload("Report.pdf", io.BytesIO(sample_pdf.read_bytes()))
+
+    with pytest.raises(DocumentConflictError):
+        document_service.upload("report.pdf", io.BytesIO(sample_pdf.read_bytes()))
+
+    assert visible_files(upload_directory) == ["Report.pdf"]
+    assert fake_vector_store.chunk_counts() == {"Report.pdf": first.chunks}
+    assert not list(upload_directory.glob("*.part"))
+
+
+def test_delete_matches_the_file_name_exactly(document_service, fake_vector_store, sample_pdf, upload_directory):
+    """
+    Stale chunks stored under a name in different case are deleted without
+    touching the file of the other name (on Windows and macOS is_file() would match it).
+    """
+    from langchain_core.documents import Document
+
+    document_service.upload("report.pdf", io.BytesIO(sample_pdf.read_bytes()))
+    fake_vector_store.add_documents([Document(page_content="old", metadata={"source": "Report.pdf"})])
+
+    result = document_service.delete_document("Report.pdf")
+
+    assert result.files_deleted == 0
+    assert result.chunks_deleted == 1
+    assert visible_files(upload_directory) == ["report.pdf"]

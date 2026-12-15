@@ -5,7 +5,7 @@ from src.schemas.chat import ChatRequest, ChatResponse
 from src.schemas.document import DeleteResponse, DocumentResponse
 from src.schemas.upload import UploadResponse
 from src.services.document_service import DocumentService
-from src.services.errors import (DocumentError, DocumentNotFoundError, DocumentTooLargeError)
+from src.services.errors import (DocumentConflictError, DocumentError, DocumentNotFoundError, DocumentTooLargeError)
 from src.services.rag_service import RAGService
 from src.utils.logger import logger
 
@@ -20,6 +20,8 @@ def to_http_error(error: DocumentError) -> HTTPException:
         status_code = 404
     elif isinstance(error, DocumentTooLargeError):
         status_code = 413
+    elif isinstance(error, DocumentConflictError):
+        status_code = 409
     else:
         status_code = 400
 

@@ -7,7 +7,8 @@ from pathlib import Path, PureWindowsPath
 from typing import BinaryIO
 from src.config.settings import settings
 from src.services.embedding_service import EmbeddingService
-from src.services.errors import (DocumentNotFoundError, DocumentTooLargeError, InvalidDocumentError)
+from src.services.errors import (DocumentConflictError, DocumentNotFoundError, DocumentTooLargeError,
+                                 InvalidDocumentError)
 from src.services.pdf_service import PDFService
 from src.utils.logger import logger
 
@@ -90,6 +91,22 @@ class DocumentService:
             if path.is_file() and path.suffix.lower() == ".pdf" and not path.name.startswith(".")
         ]
 
+    def _check_case_conflict(self, name: str) -> None:
+        """
+        Reject a name that differs from an existing document only in letter case.
+
+        On Windows and macOS "Report.pdf" and "report.pdf" are the same file, but
+        the vector store keeps them apart: allowing both would leave duplicate
+        chunks, and deleting one entry would delete the other one's file.
+        """
+        existing = {path.name for path in self._uploaded_pdfs()} | set(self.embedding_service.chunk_counts())
+        for other in existing:
+            if other != name and other.casefold() == name.casefold():
+                raise DocumentConflictError(
+                    f'A document named "{other}" already exists. '
+                    "Upload the file with exactly that name to replace it, or delete it first."
+                )
+
     def _write_temp_file(self, stream: BinaryIO) -> Path:
         """
         Copy the upload into a temporary file, enforcing size and PDF signature.
@@ -127,6 +144,8 @@ class DocumentService:
 
         try:
             with self._write_lock:
+                # Checked before ingesting, so no embedding is paid for a rejected file.
+                self._check_case_conflict(name)
                 chunks = self.ingest(temp_path, source=name)
                 os.replace(temp_path, self.upload_directory / name)
         finally:
@@ -185,7 +204,9 @@ class DocumentService:
         with self._write_lock:
             chunks_deleted = self.embedding_service.delete_documents(path.name)
 
-            file_deleted = path.is_file()
+            # Exact name match: on Windows and macOS path.is_file() would also match
+            # a file whose name differs only in letter case.
+            file_deleted = path.name in {pdf.name for pdf in self._uploaded_pdfs()}
             if file_deleted:
                 path.unlink()
 

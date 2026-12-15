@@ -16,6 +16,12 @@ class DocumentTooLargeError(DocumentError):
     """
 
 
+class DocumentConflictError(DocumentError):
+    """
+    A document with the same name in different letter case already exists.
+    """
+
+
 class DocumentNotFoundError(DocumentError):
     """
     No uploaded file or indexed chunk exists for the requested name.

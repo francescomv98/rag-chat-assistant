@@ -87,6 +87,14 @@ def test_upload_rejects_wrong_extension(client, sample_pdf):
     assert response.status_code == 400
 
 
+def test_upload_name_differing_only_in_case_returns_409(client, sample_pdf):
+    upload(client, sample_pdf, "Report.pdf")
+
+    response = upload(client, sample_pdf, "report.pdf")
+
+    assert response.status_code == 409
+
+
 def test_delete_missing_document_returns_404(client):
     response = client.delete("/documents/missing.pdf")
 
@@ -123,7 +131,8 @@ def test_chat_rejects_empty_question(client, question):
 
 
 def test_chat_out_of_scope_question_has_no_sources(client, fake_openai_client):
-    fake_openai_client.reply = GroundedAnswer(answer="I can only answer questions about the uploaded documents.", answered_from_context=False)
+    fake_openai_client.reply = GroundedAnswer(answer="Italy.", answered_from_context=False)
+    fake_openai_client.text = "I can only answer questions about the uploaded documents."
 
     response = client.post("/chat", json={"question": "Who won the 2006 World Cup?"})
 

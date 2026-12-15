@@ -341,7 +341,7 @@ flowchart TB
 | Component | Responsibility |
 |---|---|
 | **API routes** | HTTP handling, validation, mapping errors to status codes |
-| **Dependencies** | Create the services when first needed; tests can replace them |
+| **Dependencies** | Create each service once, when first needed (also when the first requests arrive together); tests can replace them |
 | **DocumentService** | Upload, ingestion, listing and deletion of documents |
 | **PDFService** | Text extraction and chunking |
 | **EmbeddingService** | Store, replace, delete and search chunks |
@@ -386,6 +386,7 @@ rag-chat-assistant/
 ├── tests/
 │   ├── conftest.py                # Fixtures, fakes and PDF generator
 │   ├── test_chroma_client.py      # Integration tests on a temporary ChromaDB
+│   ├── test_dependencies.py       # Services are created once, even under concurrent requests
 │   ├── test_document_service.py
 │   ├── test_embedding_service.py
 │   ├── test_pdf_service.py

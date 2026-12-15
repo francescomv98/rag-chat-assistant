@@ -1,14 +1,17 @@
 import os
+
+# Must run before any "src" import: the settings are loaded when
+# src.config.settings is first imported, and the key is required.
+os.environ.setdefault("OPENAI_API_KEY", "test-key")
+
 import uuid
 from pathlib import Path
 import pytest
 from langchain_core.documents import Document
-from src.services.document_service import DocumentService 
-from src.services.embedding_service import EmbeddingService 
-from src.services.pdf_service import PDFService  
-from src.utils.sources import source_filename  
-
-os.environ.setdefault("OPENAI_API_KEY", "test-key")
+from src.services.document_service import DocumentService
+from src.services.embedding_service import EmbeddingService
+from src.services.pdf_service import PDFService
+from src.utils.sources import source_filename
 
 
 def make_pdf(path: Path, pages: list[str]) -> Path:
@@ -96,6 +99,9 @@ class FakeVectorStore:
     def count(self):
         return len(self.items)
 
+    def is_empty(self):
+        return not self.items
+
     def reset(self):
         self.items.clear()
 
@@ -112,6 +118,9 @@ class FakeEmbeddingService:
                 metadata={"source": "france.pdf", "page": 0},
             )
         ]
+
+    def has_documents(self):
+        return bool(self.documents)
 
     def similarity_search(self, query: str, k: int = 4):
         self.last_query = query

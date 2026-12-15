@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from src.api.dependencies import get_document_service, get_rag_service
+from src.llm.openai_client import GroundedAnswer
 from src.main import app
 from src.services.rag_service import RAGService
 
@@ -119,3 +120,12 @@ def test_chat_rejects_empty_question(client, question):
     response = client.post("/chat", json={"question": question})
 
     assert response.status_code == 422
+
+
+def test_chat_out_of_scope_question_has_no_sources(client, fake_openai_client):
+    fake_openai_client.reply = GroundedAnswer(answer="I can only answer questions about the uploaded documents.", answered_from_context=False)
+
+    response = client.post("/chat", json={"question": "Who won the 2006 World Cup?"})
+
+    assert response.status_code == 200
+    assert response.json() == {"answer": "I can only answer questions about the uploaded documents.", "sources": []}

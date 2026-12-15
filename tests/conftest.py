@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 import pytest
 from langchain_core.documents import Document
+from src.llm.openai_client import GroundedAnswer
 from src.services.document_service import DocumentService
 from src.services.embedding_service import EmbeddingService
 from src.services.pdf_service import PDFService
@@ -130,14 +131,33 @@ class FakeEmbeddingService:
 class FakeOpenAIClient:
     """
     Fake OpenAI client for tests.
+
+    `reply` is returned by generate_grounded, `text` by generate. Set `error`
+    to make every call raise it.
     """
 
-    def __init__(self):
-        self.last_prompt = None
+    def __init__(self, reply=None, text="Posso rispondere solo a domande sui documenti caricati.", error=None):
+        self.reply = reply or GroundedAnswer(answer="Paris is the capital of France.", answered_from_context=True)
+        self.text = text
+        self.error = error
+        self.last_system_prompt = None
+        self.last_user_prompt = None
+        self.calls = 0
 
-    def generate(self, prompt: str):
-        self.last_prompt = prompt
-        return "Paris is the capital of France."
+    def _record(self, system_prompt, user_prompt):
+        self.calls += 1
+        self.last_system_prompt = system_prompt
+        self.last_user_prompt = user_prompt
+        if self.error:
+            raise self.error
+
+    def generate(self, system_prompt: str, user_prompt: str):
+        self._record(system_prompt, user_prompt)
+        return self.text
+
+    def generate_grounded(self, system_prompt: str, user_prompt: str):
+        self._record(system_prompt, user_prompt)
+        return self.reply
 
 
 @pytest.fixture

@@ -29,14 +29,14 @@ def to_http_error(error: DocumentError) -> HTTPException:
 @router.get("/")
 def read_root():
 
-    logger.info("Root endpoint called.")
+    logger.debug("Root endpoint called.")
     return { "message": "Welcome to the RAG Chat Assistant!" }
 
 
 @router.get("/health")
 def health_check():
 
-    logger.info("Health check endpoint called.")
+    logger.debug("Health check endpoint called.")
     return { "status": "ok" }
 
 

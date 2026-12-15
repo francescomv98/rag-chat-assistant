@@ -1,6 +1,6 @@
 "use strict";
 
-const API = "";  
+const API = "";
 
 const $ = (id) => document.getElementById(id);
 const els = 
@@ -145,6 +145,8 @@ async function uploadFiles(fileList)
     toast("Only PDF files are supported.", true);
     return;
   }
+  const skipped = fileList.length - files.length;
+  if (skipped > 0) toast(`Skipped ${plural(skipped, "file")} that ${skipped === 1 ? "is" : "are"} not a PDF.`, true);
 
   els.dropzone.classList.add("busy");
   pendingUploads = files.map((f) => f.name);
@@ -170,7 +172,7 @@ async function uploadFiles(fileList)
   }
 
   els.dropzone.classList.remove("busy");
-  if (files.length > 1 && ok === files.length) toast(`Indexed ${plural(ok, "document")}`);
+  if (files.length > 1 && ok === files.length && skipped === 0) toast(`Indexed ${plural(ok, "document")}`);
 }
 
 async function deleteDocument(filename) 
@@ -245,7 +247,8 @@ async function ask(event)
 {
   event.preventDefault();
   const question = els.question.value.trim();
-  if (!question) return;
+  // requestSubmit() (used by the Enter key) ignores the disabled send button.
+  if (!question || els.send.disabled) return;
 
   addMessage("user", question);
   els.question.value = "";
@@ -295,6 +298,10 @@ els.fileInput.addEventListener("change", () =>
 ["dragleave", "drop"].forEach((type) =>
   els.dropzone.addEventListener(type, (e) => { e.preventDefault(); els.dropzone.classList.remove("dragover"); }));
 els.dropzone.addEventListener("drop", (e) => uploadFiles(e.dataTransfer.files));
+
+// A file dropped outside the drop zone would otherwise be opened by the
+// browser, leaving the page and losing the conversation.
+["dragover", "drop"].forEach((type) => window.addEventListener(type, (e) => e.preventDefault()));
 
 els.clearAll.addEventListener("click", clearAll);
 els.composer.addEventListener("submit", ask);

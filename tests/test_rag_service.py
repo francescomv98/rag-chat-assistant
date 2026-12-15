@@ -24,7 +24,7 @@ def test_rules_are_in_the_system_prompt(fake_embedding_service, fake_openai_clie
 
     system_prompt = fake_openai_client.last_system_prompt
     assert system_prompt == ANSWER_SYSTEM_PROMPT
-    assert OUT_OF_SCOPE_ANSWER in system_prompt
+    assert "answered_from_context to false" in system_prompt
     assert "language of the question" in system_prompt
     assert "Question?" not in system_prompt
 
@@ -36,14 +36,20 @@ def test_prompts_have_no_leading_indentation(fake_embedding_service, fake_openai
         assert not any(line.startswith(" ") for line in prompt.splitlines())
 
 
-def test_out_of_scope_answer_has_no_sources(fake_embedding_service):
-    refusal = "Posso rispondere solo a domande sui documenti caricati."
-    client = FakeOpenAIClient(reply=GroundedAnswer(answer=f'"{refusal}"', answered_from_context=False))
+def test_out_of_scope_question_gets_translated_default_without_sources(fake_embedding_service):
+    """
+    The model's own text is ignored: it could contain outside knowledge.
+    """
+    leaked = "L'Italia ha vinto i mondiali del 2006, ma posso rispondere solo sui documenti."
+    client = FakeOpenAIClient(reply=GroundedAnswer(answer=leaked, answered_from_context=False),
+                              text='"Posso rispondere solo a domande sui documenti caricati."')
 
     result = RAGService(fake_embedding_service, client).answer("Chi ha vinto i mondiali del 2006?")
 
-    assert result.answer == refusal
+    assert result.answer == "Posso rispondere solo a domande sui documenti caricati."
     assert result.sources == []
+    assert client.last_system_prompt == TRANSLATE_SYSTEM_PROMPT.format(message=OUT_OF_SCOPE_ANSWER)
+    assert client.last_user_prompt == "Chi ha vinto i mondiali del 2006?"
 
 
 def test_empty_out_of_scope_answer_gets_translated_default(fake_embedding_service):

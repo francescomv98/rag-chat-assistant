@@ -15,10 +15,10 @@ class GroundedAnswer(BaseModel):
     Structured answer of the model: the text, and whether it comes from the documents.
     """
 
-    answer: str = Field(description="The reply to show to the user, in the language of the question.")
+    answer: str = Field(description="The answer, in the language of the question. Empty when answered_from_context is false.")
     answered_from_context: bool = Field(
-        description="True only if the reply answers the question using the provided document excerpts. "
-                    "False if the reply is the message for questions that cannot be answered from them."
+        description="True only if the question is answered using the provided document excerpts. "
+                    "False for questions that cannot be answered from them."
     )
 
 

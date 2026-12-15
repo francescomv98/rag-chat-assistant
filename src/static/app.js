@@ -146,7 +146,6 @@ async function uploadFiles(fileList)
     return;
   }
   const skipped = fileList.length - files.length;
-  if (skipped > 0) toast(`Skipped ${plural(skipped, "file")} that ${skipped === 1 ? "is" : "are"} not a PDF.`, true);
 
   els.dropzone.classList.add("busy");
   pendingUploads = files.map((f) => f.name);
@@ -172,7 +171,11 @@ async function uploadFiles(fileList)
   }
 
   els.dropzone.classList.remove("busy");
-  if (files.length > 1 && ok === files.length && skipped === 0) toast(`Indexed ${plural(ok, "document")}`);
+  // Summaries are shown at the end, or each upload's toast would replace them.
+  // If an upload failed, the summary is skipped so it doesn't hide an error.
+  if (ok !== files.length) return;
+  if (skipped > 0) toast(`Indexed ${plural(ok, "document")}; skipped ${plural(skipped, "file")} that ${skipped === 1 ? "is" : "are"} not a PDF.`, true);
+  else if (files.length > 1) toast(`Indexed ${plural(ok, "document")}`);
 }
 
 async function deleteDocument(filename) 

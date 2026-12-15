@@ -13,3 +13,15 @@ def test_relative_paths_resolve_to_project_root():
 def test_chunk_overlap_must_be_smaller_than_chunk_size():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, openai_api_key="key", chunk_size=100, chunk_overlap=100)
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_empty_api_key_is_rejected(key):
+    with pytest.raises(ValidationError, match="OPENAI_API_KEY must not be empty"):
+        Settings(_env_file=None, openai_api_key=key)
+
+
+def test_api_key_is_stripped():
+    settings = Settings(_env_file=None, openai_api_key="  key  ")
+
+    assert settings.openai_api_key.get_secret_value() == "key"

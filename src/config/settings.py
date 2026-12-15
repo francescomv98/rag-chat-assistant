@@ -28,6 +28,17 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    @field_validator("openai_api_key")
+    @classmethod
+    def check_api_key(cls, value: SecretStr) -> SecretStr:
+        """
+        Reject an empty key at startup instead of failing on the first request.
+        """
+        key = value.get_secret_value().strip()
+        if not key:
+            raise ValueError("OPENAI_API_KEY must not be empty. Set it in the .env file (see .env.example).")
+        return SecretStr(key)
+
     @field_validator("upload_directory", "chroma_directory")
     @classmethod
     def resolve_relative_to_project(cls, value: Path) -> Path:

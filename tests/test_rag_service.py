@@ -1,8 +1,8 @@
 import pytest
 from langchain_core.documents import Document
 from src.llm.openai_client import GroundedAnswer
-from src.services.rag_service import (ANSWER_SYSTEM_PROMPT, NO_DOCUMENTS_ANSWER, NO_DOCUMENTS_SYSTEM_PROMPT,
-                                      OUT_OF_SCOPE_ANSWER, RAGService)
+from src.services.rag_service import (ANSWER_SYSTEM_PROMPT, NO_DOCUMENTS_ANSWER, OUT_OF_SCOPE_ANSWER,
+                                      TRANSLATE_SYSTEM_PROMPT, RAGService)
 from tests.conftest import FakeEmbeddingService, FakeOpenAIClient
 
 
@@ -46,8 +46,22 @@ def test_out_of_scope_answer_has_no_sources(fake_embedding_service):
     assert result.sources == []
 
 
-def test_empty_out_of_scope_answer_falls_back_to_default(fake_embedding_service):
-    client = FakeOpenAIClient(reply=GroundedAnswer(answer=" ", answered_from_context=False))
+def test_empty_out_of_scope_answer_gets_translated_default(fake_embedding_service):
+    """
+    An empty answer, as returned after a safety refusal, gets the default reply in the language of the question.
+    """
+    client = FakeOpenAIClient(reply=GroundedAnswer(answer=" ", answered_from_context=False), text="Risposta predefinita.")
+
+    result = RAGService(fake_embedding_service, client).answer("Domanda?")
+
+    assert result.answer == "Risposta predefinita."
+    assert result.sources == []
+    assert client.last_system_prompt == TRANSLATE_SYSTEM_PROMPT.format(message=OUT_OF_SCOPE_ANSWER)
+    assert client.last_user_prompt == "Domanda?"
+
+
+def test_empty_out_of_scope_answer_falls_back_to_english(fake_embedding_service):
+    client = FakeOpenAIClient(reply=GroundedAnswer(answer="", answered_from_context=False), text="")
 
     result = RAGService(fake_embedding_service, client).answer("Anything?")
 
@@ -76,7 +90,7 @@ def test_answer_without_documents_is_translated_without_retrieval():
     assert result.answer == "Posso rispondere solo a domande sui documenti caricati."
     assert result.sources == []
     assert embedding_service.last_query is None
-    assert client.last_system_prompt == NO_DOCUMENTS_SYSTEM_PROMPT
+    assert client.last_system_prompt == TRANSLATE_SYSTEM_PROMPT.format(message=NO_DOCUMENTS_ANSWER)
     assert NO_DOCUMENTS_ANSWER in client.last_system_prompt
     assert client.last_user_prompt == "Di cosa parla il documento?"
 
@@ -86,4 +100,30 @@ def test_answer_without_documents_falls_back_to_english(client):
     result = RAGService(FakeEmbeddingService(documents=[]), client).answer("Anything?")
 
     assert result.answer == NO_DOCUMENTS_ANSWER
+    assert result.sources == []
+
+
+def test_safety_refusal_becomes_an_empty_out_of_context_answer(monkeypatch):
+    """
+    OpenAIClient turns a refusal by the OpenAI API into an answer RAGService can handle.
+    """
+    from langchain_openai.chat_models.base import OpenAIRefusalError
+    from src.llm.openai_client import OpenAIClient
+
+    class RefusingModel:
+        def invoke(self, messages):
+            raise OpenAIRefusalError("I'm sorry, I can't assist with that.")
+
+    client = OpenAIClient()
+    monkeypatch.setattr(client, "grounded_llm", RefusingModel())
+
+    assert client.generate_grounded("system", "user") == GroundedAnswer(answer="", answered_from_context=False)
+
+
+def test_empty_answer_from_context_is_treated_as_out_of_scope(fake_embedding_service):
+    client = FakeOpenAIClient(reply=GroundedAnswer(answer="", answered_from_context=True), text="Risposta predefinita.")
+
+    result = RAGService(fake_embedding_service, client).answer("Domanda?")
+
+    assert result.answer == "Risposta predefinita."
     assert result.sources == []

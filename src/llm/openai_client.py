@@ -1,7 +1,9 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+from langchain_openai.chat_models.base import OpenAIRefusalError
 from pydantic import BaseModel, Field
 from src.config.settings import settings
+from src.utils.logger import logger
 
 # Seconds to wait for each OpenAI request before giving up (the default is no limit).
 OPENAI_TIMEOUT = 60
@@ -52,5 +54,12 @@ class OpenAIClient:
     def generate_grounded(self, system_prompt: str, user_prompt: str) -> GroundedAnswer:
         """
         Generate an answer together with whether it is based on the provided context.
+
+        If OpenAI refuses the request for safety reasons, the result is an empty
+        answer not based on the context, so the caller gives its default reply.
         """
-        return self.grounded_llm.invoke(self._messages(system_prompt, user_prompt))
+        try:
+            return self.grounded_llm.invoke(self._messages(system_prompt, user_prompt))
+        except OpenAIRefusalError as error:
+            logger.info(f"The model refused to answer: {error}")
+            return GroundedAnswer(answer="", answered_from_context=False)
